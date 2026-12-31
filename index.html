@@ -157,3 +157,522 @@
         <div id="adminMemberDataList" class="chat-box" style="height:160px;"></div>
       </div>
     </div>
+
+    <!-- Member Workspace -->
+    <div id="memberWorkspace" class="hidden">
+      <p>உள்நுழைந்தவர்: <strong id="activeMemberLabel"></strong></p>
+
+      <div class="section-box">
+        <h3>Admin-உடன் நேரடி Chat</h3>
+        <div id="memberPrivateChatBox" class="chat-box"></div>
+        <input type="text" id="memberPrivateChatInput" placeholder="Admin-க்கு மெசேஜ் எழுதவும்..." />
+        <button class="primary" onclick="window.sendMemberPrivateChat()">அனுப்பு</button>
+      </div>
+
+      <h3 style="margin-top:20px;">பொருட்கள்</h3>
+      <div id="secondItems" class="grid"></div>
+
+      <h3 style="margin-top:20px;">உங்கள் Data சேமிக்க</h3>
+      <textarea id="memberPrivateNote" placeholder="உங்கள் குறிப்பு அல்லது டேட்டாவை எழுதவும்..."></textarea>
+      <button class="primary" onclick="window.saveMemberData()">Data சேமிக்கவும்</button>
+      <p id="memberSaveMsg" class="msg"></p>
+    </div>
+  </div>
+
+  <footer>
+    <span class="secret-dot" title="Second Area" onclick="window.showView('secondArea')">•</span>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, push, set, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCW3ufMclgH3UspXq95J2kczGuQgjWn_xA",
+      authDomain: "black-dragon-aed7f.firebaseapp.com",
+      databaseURL: "https://black-dragon-aed7f-default-rtdb.firebaseio.com",
+      projectId: "black-dragon-aed7f",
+      storageBucket: "black-dragon-aed7f.firebasestorage.app",
+      messagingSenderId: "584972536247",
+      appId: "1:584972536247:web:ab9ccfffae4d7e53684032",
+      measurementId: "G-E51LZTVSY8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let adminCreds = {
+      store: { user: "storeadmin", pass: "1234" },
+      secret: { user: "secretadmin", pass: "5678" }
+    };
+
+    // sessionRole: null | "storeAdmin" | "secretAdmin" | "member"
+    let sessionRole = null;
+    let currentUser = null;
+    let currentCodeName = null;
+
+    let latestMembers = {};
+    let latestMemberNotes = {};
+    let latestOrders = {};
+    let latestPrivateChats = {};
+    const revealedMemberKeys = new Set();
+
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+    function getExpiryInfo(memberObj) {
+      const days = Number(memberObj.days || 0);
+      const createdAt = Number(memberObj.createdAt || Date.now());
+      const expiresAt = createdAt + days * MS_PER_DAY;
+      const remainingDays = Math.ceil((expiresAt - Date.now()) / MS_PER_DAY);
+      return {
+        days,
+        expiresAt,
+        remainingDays,
+        isExpired: Date.now() > expiresAt
+      };
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    window.toggleRevealMemberCreds = function(key) {
+      if (revealedMemberKeys.has(key)) {
+        revealedMemberKeys.delete(key);
+      } else {
+        revealedMemberKeys.add(key);
+      }
+      renderAdminMembers(latestMembers);
+    };
+
+    window.showView = function(viewId) {
+      ["store", "storeAdmin", "secondArea"].forEach(id => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      document.getElementById(viewId).classList.remove("hidden");
+      syncUI();
+    };
+
+    // Store Admin Login
+    window.loginStoreAdmin = function() {
+      const u = document.getElementById("storeAdminUser").value.trim();
+      const p = document.getElementById("storeAdminPass").value.trim();
+      if (u === adminCreds.store.user && p === adminCreds.store.pass) {
+        sessionRole = "storeAdmin";
+        currentUser = u;
+        currentCodeName = "Store Admin";
+        document.getElementById("storeAdminMsg").textContent = "";
+        syncUI();
+      } else {
+        document.getElementById("storeAdminMsg").textContent = "தவறான User ID அல்லது Password.";
+      }
+    };
+
+    // Second Area Login (Secret Admin அல்லது Member)
+    window.loginSecondArea = function() {
+      const u = document.getElementById("secUser").value.trim();
+      const p = document.getElementById("secPass").value.trim();
+
+      if (u === adminCreds.secret.user && p === adminCreds.secret.pass) {
+        sessionRole = "secretAdmin";
+        currentUser = u;
+        currentCodeName = "Secret Admin";
+        document.getElementById("secondLoginMsg").textContent = "";
+        syncUI();
+        return;
+      }
+
+      const matchedEntry = Object.values(latestMembers).find(m => m.userId === u && m.password === p);
+      if (!matchedEntry) {
+        document.getElementById("secondLoginMsg").textContent = "தவறான User ID அல்லது Password.";
+        return;
+      }
+
+      const info = getExpiryInfo(matchedEntry);
+      if (info.isExpired) {
+        document.getElementById("secondLoginMsg").textContent = "இந்தக் கணக்கின் நாட்கள் முடிந்துவிட்டன (Expired).";
+        return;
+      }
+
+      sessionRole = "member";
+      currentUser = matchedEntry.userId;
+      currentCodeName = matchedEntry.codeName;
+      document.getElementById("secondLoginMsg").textContent = "";
+      syncUI();
+    };
+
+    window.logout = function() {
+      sessionRole = null;
+      currentUser = null;
+      currentCodeName = null;
+      syncUI();
+      window.showView("store");
+    };
+
+    window.updateAdminCreds = async function(type) {
+      if (type === "store" && sessionRole !== "storeAdmin") return;
+      if (type === "secret" && sessionRole !== "secretAdmin") return;
+
+      const isStore = type === "store";
+      const newId = document.getElementById(isStore ? "changeStoreAdminId" : "changeSecretAdminId").value.trim();
+      const newPass = document.getElementById(isStore ? "changeStoreAdminPass" : "changeSecretAdminPass").value.trim();
+      const msgEl = document.getElementById(isStore ? "storeAdminCredMsg" : "secretAdminCredMsg");
+
+      if (!newId || !newPass) {
+        msgEl.textContent = "புதிய User ID மற்றும் Password இரண்டையும் உள்ளிடவும்.";
+        return;
+      }
+
+      await set(ref(db, `adminConfig/${type}`), { user: newId, pass: newPass });
+      adminCreds[type] = { user: newId, pass: newPass };
+      currentUser = newId;
+      document.getElementById(isStore ? "changeStoreAdminId" : "changeSecretAdminId").value = "";
+      document.getElementById(isStore ? "changeStoreAdminPass" : "changeSecretAdminPass").value = "";
+      msgEl.textContent = "User ID மற்றும் Password மாற்றப்பட்டது.";
+    };
+
+    window.createMemberAccount = async function() {
+      if (sessionRole !== "secretAdmin") return;
+      const codeName = document.getElementById("newMemCodeName").value.trim();
+      const userId = document.getElementById("newMemId").value.trim();
+      const password = document.getElementById("newMemPass").value.trim();
+      const days = Number(document.getElementById("newMemDays").value);
+
+      if (!codeName || !userId || !password || !days || days < 1) {
+        document.getElementById("memCreateMsg").textContent = "பெயர்/Code Name, User ID, Password மற்றும் நாட்களைச் சரியாக உள்ளிடவும்.";
+        return;
+      }
+
+      const safeKey = encodeURIComponent(userId);
+      await set(ref(db, `members/${safeKey}`), {
+        codeName,
+        userId,
+        password,
+        days,
+        createdAt: Date.now()
+      });
+
+      document.getElementById("newMemCodeName").value = "";
+      document.getElementById("newMemId").value = "";
+      document.getElementById("newMemPass").value = "";
+      document.getElementById("newMemDays").value = "";
+      document.getElementById("memCreateMsg").textContent = `${codeName} (${userId}) - ${days} நாட்களுக்கு உருவாக்கப்பட்டது.`;
+    };
+
+    window.deleteMemberAccount = async function(safeKey) {
+      if (sessionRole !== "secretAdmin") return;
+      await remove(ref(db, `members/${safeKey}`));
+    };
+
+    window.addItem = async function(target) {
+      const isStore = target === "store";
+      if (isStore && sessionRole !== "storeAdmin") return;
+      if (!isStore && sessionRole !== "secretAdmin") return;
+
+      const title = document.getElementById(isStore ? "sTitle" : "mTitle").value.trim();
+      const price = document.getElementById(isStore ? "sPrice" : "mPrice").value.trim();
+      const img = document.getElementById(isStore ? "sImg" : "mImg").value.trim();
+      const desc = document.getElementById(isStore ? "sDesc" : "mDesc").value.trim();
+      if (!title || !price) return;
+
+      const listRef = ref(db, isStore ? "storeItems" : "secondItems");
+      await push(listRef, { title, price, img, desc, createdAt: Date.now() });
+
+      document.getElementById(isStore ? "sTitle" : "mTitle").value = "";
+      document.getElementById(isStore ? "sPrice" : "mPrice").value = "";
+      document.getElementById(isStore ? "sImg" : "mImg").value = "";
+      document.getElementById(isStore ? "sDesc" : "mDesc").value = "";
+      document.getElementById(isStore ? "storeItemAddMsg" : "secondItemAddMsg").textContent = "பொருள் சேர்க்கப்பட்டது.";
+    };
+
+    window.saveOrder = async function() {
+      const name = document.getElementById("buyerName").value.trim();
+      const contact = document.getElementById("buyerContact").value.trim();
+      const item = document.getElementById("buyerItem").value.trim();
+      if (!name || !contact || !item) {
+        document.getElementById("orderMsg").textContent = "அனைத்து விவரங்களையும் நிரப்பவும்.";
+        return;
+      }
+      await push(ref(db, "orders"), { name, contact, item, time: new Date().toLocaleString() });
+      document.getElementById("buyerName").value = "";
+      document.getElementById("buyerContact").value = "";
+      document.getElementById("buyerItem").value = "";
+      document.getElementById("orderMsg").textContent = "உங்கள் ஆர்டர் விவரம் சேமிக்கப்பட்டது.";
+    };
+
+    window.saveMemberData = async function() {
+      if (sessionRole !== "member" || !currentUser) return;
+      const note = document.getElementById("memberPrivateNote").value.trim();
+      if (!note) return;
+      await push(ref(db, "memberData"), {
+        user: currentUser,
+        codeName: currentCodeName || currentUser,
+        note,
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("memberPrivateNote").value = "";
+      document.getElementById("memberSaveMsg").textContent = "உங்கள் Data சேமிக்கப்பட்டது.";
+    };
+
+    window.sendAdminPrivateChat = async function() {
+      if (sessionRole !== "secretAdmin") return;
+      const targetUserId = document.getElementById("adminChatSelect").value;
+      const text = document.getElementById("adminPrivateChatInput").value.trim();
+      if (!targetUserId) {
+        document.getElementById("adminChatStatus").textContent = "முதலில் ஒரு Member-ஐத் தேர்ந்தெடுக்கவும்.";
+        return;
+      }
+      if (!text) return;
+
+      const safeKey = encodeURIComponent(targetUserId);
+      await push(ref(db, `privateChats/${safeKey}`), {
+        sender: "admin",
+        senderName: "Admin",
+        text,
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("adminPrivateChatInput").value = "";
+      document.getElementById("adminChatStatus").textContent = "";
+    };
+
+    window.sendMemberPrivateChat = async function() {
+      if (sessionRole !== "member" || !currentUser) return;
+      const text = document.getElementById("memberPrivateChatInput").value.trim();
+      if (!text) return;
+
+      const safeKey = encodeURIComponent(currentUser);
+      await push(ref(db, `privateChats/${safeKey}`), {
+        sender: "member",
+        senderName: currentCodeName || currentUser,
+        text,
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("memberPrivateChatInput").value = "";
+    };
+
+    function renderChatMessages(containerId, msgObj) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const msgs = Object.values(msgObj || {});
+      if (msgs.length === 0) {
+        el.innerHTML = "<p>இன்னும் மெசேஜ்கள் இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = msgs.map(m => `
+        <div class="msg-bubble ${m.sender === 'admin' ? 'msg-admin' : 'msg-member'}">
+          <strong>${escapeHtml(m.senderName)}:</strong> ${escapeHtml(m.text)}<br />
+          <small style="color:#4b5563;">${escapeHtml(m.time || "")}</small>
+        </div>
+      `).join("");
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function renderAdminChatDropdown() {
+      const sel = document.getElementById("adminChatSelect");
+      if (!sel) return;
+      const prev = sel.value;
+      const users = Object.values(latestMembers || {});
+      sel.innerHTML = `<option value="">-- பேச விரும்பும் Member-ஐத் தேர்ந்தெடுக்கவும் --</option>` +
+        users.map(u => `<option value="${escapeHtml(u.userId)}">${escapeHtml(u.codeName)} (${escapeHtml(u.userId)})</option>`).join("");
+      if (prev) sel.value = prev;
+    }
+
+    window.renderAdminPrivateChat = function() {
+      const targetUserId = document.getElementById("adminChatSelect")?.value;
+      if (!targetUserId) {
+        const el = document.getElementById("adminPrivateChatBox");
+        if (el) el.innerHTML = "<p>பேச விரும்பும் Member-ஐ மேலே தேர்ந்தெடுக்கவும்.</p>";
+        return;
+      }
+      const safeKey = encodeURIComponent(targetUserId);
+      renderChatMessages("adminPrivateChatBox", latestPrivateChats[safeKey]);
+    };
+
+    function renderMemberPrivateChat() {
+      if (sessionRole !== "member" || !currentUser) return;
+      const safeKey = encodeURIComponent(currentUser);
+      renderChatMessages("memberPrivateChatBox", latestPrivateChats[safeKey]);
+    }
+
+    function renderItemsGrid(containerId, dataObj, target) {
+      const el = document.getElementById(containerId);
+      if (!dataObj) {
+        el.innerHTML = "<p>பொருட்கள் இல்லை.</p>";
+        return;
+      }
+      const canDelete = (target === "store" && sessionRole === "storeAdmin") ||
+                        (target === "second" && sessionRole === "secretAdmin");
+      const entries = Object.entries(dataObj);
+      el.innerHTML = entries.map(([id, item]) => `
+        <div class="card">
+          ${item.img ? `<img src="${escapeHtml(item.img)}" alt="${escapeHtml(item.title || "")}" />` : ""}
+          <h4>${escapeHtml(item.title || "")}</h4>
+          <p><strong>${escapeHtml(item.price || "")}</strong></p>
+          <p>${escapeHtml(item.desc || "")}</p>
+          ${canDelete ? `<button class="del-btn" onclick="window.deleteItem('${target}', '${id}')">Delete</button>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function renderAdminMembers(dataObj) {
+      const el = document.getElementById("adminMembersList");
+      const entries = Object.entries(dataObj || {});
+      if (entries.length === 0) {
+        el.innerHTML = "<p>உருவாக்கப்பட்ட Members இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = entries.map(([key, m]) => {
+        const info = getExpiryInfo(m);
+        const isShown = revealedMemberKeys.has(key);
+        const statusBadge = info.isExpired
+          ? `<span class="badge-exp">Expired</span>`
+          : `<span class="badge-ok">${info.remainingDays} நாள் மீதம்</span>`;
+        const credText = isShown
+          ? `ID: <code>${escapeHtml(m.userId)}</code> / Pass: <code>${escapeHtml(m.password)}</code>`
+          : `ID: <code>${escapeHtml(m.userId)}</code> / Pass: <code>••••••</code>`;
+        return `
+          <div class="data-row">
+            <div>
+              <b>${escapeHtml(m.codeName)}</b> — ${credText}<br />
+              <small>மொத்த நாட்கள்: ${m.days} நாள்</small> ${statusBadge}
+            </div>
+            <div>
+              <button class="ghost-btn" onclick="window.toggleRevealMemberCreds('${key}')">${isShown ? "மறை" : "காட்டு"}</button>
+              <button class="del-btn inline-btn" onclick="window.deleteMemberAccount('${key}')">நீக்கு</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAdminMemberData(dataObj) {
+      const el = document.getElementById("adminMemberDataList");
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>தரவு எதுவும் இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = Object.values(dataObj).map(d => `
+        <div class="data-row">
+          <div>
+            <b>${escapeHtml(d.codeName || d.user)}</b> (${escapeHtml(d.user)}): ${escapeHtml(d.note)}<br />
+            <small>${escapeHtml(d.time || "")}</small>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderAdminOrders(dataObj) {
+      const el = document.getElementById("adminOrdersList");
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>ஆர்டர்கள் இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = Object.values(dataObj).map(o => `
+        <div class="data-row">
+          <div>
+            <b>${escapeHtml(o.name)}</b> — ${escapeHtml(o.item)} (${escapeHtml(o.contact)})<br />
+            <small>${escapeHtml(o.time || "")}</small>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function syncUI() {
+      document.getElementById("logoutBtn").style.display = sessionRole ? "inline-block" : "none";
+
+      // Store Admin view sync
+      if (sessionRole === "storeAdmin") {
+        document.getElementById("storeAdminLoginBox").classList.add("hidden");
+        document.getElementById("storeAdminPanel").classList.remove("hidden");
+        renderAdminOrders(latestOrders);
+      } else {
+        document.getElementById("storeAdminLoginBox").classList.remove("hidden");
+        document.getElementById("storeAdminPanel").classList.add("hidden");
+      }
+
+      // Second Area view sync
+      if (sessionRole === "secretAdmin") {
+        document.getElementById("secondLoginBox").classList.add("hidden");
+        document.getElementById("secretAdminPanel").classList.remove("hidden");
+        document.getElementById("memberWorkspace").classList.add("hidden");
+        renderAdminMembers(latestMembers);
+        renderAdminChatDropdown();
+        window.renderAdminPrivateChat();
+        renderAdminMemberData(latestMemberNotes);
+      } else if (sessionRole === "member") {
+        document.getElementById("secondLoginBox").classList.add("hidden");
+        document.getElementById("secretAdminPanel").classList.add("hidden");
+        document.getElementById("memberWorkspace").classList.remove("hidden");
+        document.getElementById("activeMemberLabel").textContent = `${currentCodeName} (${currentUser})`;
+        renderMemberPrivateChat();
+      } else {
+        document.getElementById("secondLoginBox").classList.remove("hidden");
+        document.getElementById("secretAdminPanel").classList.add("hidden");
+        document.getElementById("memberWorkspace").classList.add("hidden");
+      }
+
+      renderItemsGrid("storeItems", latestStoreItems, "store");
+      renderItemsGrid("secondItems", latestSecondItems, "second");
+    }
+
+    let latestStoreItems = null;
+    let latestSecondItems = null;
+
+    onValue(ref(db, "adminConfig"), snap => {
+      const val = snap.val();
+      if (val) {
+        if (val.store && val.store.user && val.store.pass) adminCreds.store = val.store;
+        if (val.secret && val.secret.user && val.secret.pass) adminCreds.secret = val.secret;
+      }
+    });
+
+    onValue(ref(db, "members"), snap => {
+      latestMembers = snap.val() || {};
+      if (sessionRole === "secretAdmin") {
+        renderAdminMembers(latestMembers);
+        renderAdminChatDropdown();
+      }
+    });
+
+    onValue(ref(db, "privateChats"), snap => {
+      latestPrivateChats = snap.val() || {};
+      if (sessionRole === "secretAdmin") {
+        window.renderAdminPrivateChat();
+      } else if (sessionRole === "member") {
+        renderMemberPrivateChat();
+      }
+    });
+
+    onValue(ref(db, "storeItems"), snap => {
+      latestStoreItems = snap.val();
+      renderItemsGrid("storeItems", latestStoreItems, "store");
+    });
+
+    onValue(ref(db, "secondItems"), snap => {
+      latestSecondItems = snap.val();
+      renderItemsGrid("secondItems", latestSecondItems, "second");
+    });
+
+    onValue(ref(db, "memberData"), snap => {
+      latestMemberNotes = snap.val() || {};
+      if (sessionRole === "secretAdmin") {
+        renderAdminMemberData(latestMemberNotes);
+      }
+    });
+
+    onValue(ref(db, "orders"), snap => {
+      latestOrders = snap.val() || {};
+      if (sessionRole === "storeAdmin") {
+        renderAdminOrders(latestOrders);
+      }
+    });
+
+    syncUI();
+  </script>
+</body>
+</html>
+    
