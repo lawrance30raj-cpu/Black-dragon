@@ -606,3 +606,55 @@
         document.getElementById("memberWorkspace").classList.add("hidden");
       }
     }
+    
+    onValue(ref(db, "adminConfig"), snap => {
+      const val = snap.val();
+      if (val) {
+        if (val.store && val.store.user && val.store.pass) adminCreds.store = val.store;
+        if (val.secret && val.secret.user && val.secret.pass) adminCreds.secret = val.secret;
+      }
+    });
+
+    onValue(ref(db, "members"), snap => {
+      latestMembers = snap.val() || {};
+      if (currentRole === "admin") {
+        renderAdminMembers(latestMembers);
+        renderAdminChatDropdown();
+      }
+    });
+
+    onValue(ref(db, "privateChats"), snap => {
+      latestPrivateChats = snap.val() || {};
+      if (currentRole === "admin") {
+        window.renderAdminPrivateChat();
+      } else if (currentRole === "member") {
+        renderMemberPrivateChat();
+      }
+    });
+
+    onValue(ref(db, "storeItems"), snap => {
+      renderItemsGrid("storeItems", snap.val(), "store");
+    });
+
+    onValue(ref(db, "secondItems"), snap => {
+      renderItemsGrid("secondItems", snap.val(), "second");
+    });
+
+    onValue(ref(db, "memberData"), snap => {
+      latestMemberNotes = snap.val() || {};
+      if (currentRole === "admin") {
+        renderAdminMemberData(latestMemberNotes);
+      }
+    });
+
+    onValue(ref(db, "orders"), snap => {
+      latestOrders = snap.val() || {};
+      if (currentRole === "admin") {
+        renderAdminOrders(latestOrders);
+      }
+    });
+
+    syncUI();
+  </script>
+</body>
+</html>
