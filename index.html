@@ -1,1 +1,137 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Black Dragon</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f3f4f6; color: #111827; }
+    header { background: #111827; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    header button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: none; background: #374151; color: #fff; }
+    header button:hover { background: #4b5563; }
+    .container { max-width: 940px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .card { border: 1px solid #e5e7eb; padding: 12px; border-radius: 6px; background: #fafafa; }
+    .card img { width: 100%; height: 140px; object-fit: cover; border-radius: 4px; background: #e5e7eb; }
+    .hidden { display: none; }
+    input, textarea, select, button { padding: 9px; margin: 5px 0; width: 100%; box-sizing: border-box; border-radius: 4px; border: 1px solid #d1d5db; background: #fff; }
+    button.primary { background: #111827; color: #fff; border: none; cursor: pointer; }
+    button.primary:hover { background: #1f2937; }
+    button.inline-btn { width: auto; margin-left: 6px; }
+    button.del-btn { background: #dc2626; color: #fff; border: none; margin-top: 8px; cursor: pointer; }
+    .chat-box { border: 1px solid #d1d5db; height: 220px; overflow-y: auto; padding: 10px; border-radius: 6px; background: #fafafa; margin-bottom: 10px; }
+    .msg-bubble { padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; max-width: 80%; word-wrap: break-word; }
+    .msg-admin { background: #dbeafe; margin-left: auto; text-align: right; }
+    .msg-member { background: #e5e7eb; margin-right: auto; text-align: left; }
+    .data-row { border-bottom: 1px solid #e5e7eb; padding: 8px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge-ok { color: #065f46; background: #d1fae5; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+    .badge-exp { color: #991b1b; background: #fee2e2; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+    footer { text-align: center; padding: 24px; color: #6b7280; }
+    .secret-dot { cursor: pointer; font-size: 20px; user-select: none; padding: 6px 12px; }
+    .msg { font-size: 14px; margin-top: 6px; }
+    .section-box { border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px; margin-top: 18px; background: #fcfcfd; }
+  </style>
+</head>
+<body>
 
+  <header>
+    <div><strong>Black Dragon</strong></div>
+    <div>
+      <button class="inline-btn" onclick="window.showView('store')">Store</button>
+      <button class="inline-btn" onclick="window.showView('storeAdmin')">Admin</button>
+      <button class="inline-btn" id="logoutBtn" style="display:none; background:#dc2626;" onclick="window.logout()">Logout</button>
+    </div>
+  </header>
+
+  <!-- 1. சாதாரண E-Commerce Store பகுதி (Chat இல்லை) -->
+  <div id="store" class="container">
+    <h2>Black Dragon Store</h2>
+    <div id="storeItems" class="grid"></div>
+
+    <hr style="margin:24px 0; border:none; border-top:1px solid #e5e7eb;" />
+    <h3>வாங்குபவர் விவரம் (Order Details)</h3>
+    <input type="text" id="buyerName" placeholder="உங்கள் பெயர்" />
+    <input type="text" id="buyerContact" placeholder="தொடர்பு விவரம்" />
+    <input type="text" id="buyerItem" placeholder="வாங்க விரும்பும் பொருளின் பெயர்" />
+    <button class="primary" onclick="window.saveOrder()">விவரம் சேமிக்கவும்</button>
+    <p id="orderMsg" class="msg"></p>
+  </div>
+
+  <!-- 2. Admin பகுதி -->
+  <div id="storeAdmin" class="container hidden">
+    <h2>Black Dragon Admin</h2>
+
+    <div id="adminLoginBox">
+      <input type="text" id="adminUser" placeholder="Admin User ID (default: admin)" />
+      <input type="password" id="adminPass" placeholder="Admin Password (default: 1234)" />
+      <button class="primary" onclick="window.loginAdmin()">Admin Login</button>
+      <p id="adminMsg" class="msg"></p>
+    </div>
+
+    <div id="adminPanel" class="hidden">
+      <!-- Admin User ID / Password மாற்றும் பகுதி -->
+      <div class="section-box">
+        <h3>Admin User ID & Password மாற்றவும்</h3>
+        <input type="text" id="changeAdminId" placeholder="புதிய Admin User ID" />
+        <input type="password" id="changeAdminPass" placeholder="புதிய Admin Password" />
+        <button class="primary" onclick="window.updateAdminCreds()">Admin ID / Password சேமி</button>
+        <p id="adminCredMsg" class="msg"></p>
+      </div>
+
+      <!-- புதிய Member Account உருவாக்கும் பகுதி -->
+      <div class="section-box">
+        <h3>Second Area புதிய Member Account உருவாக்கவும்</h3>
+        <input type="text" id="newMemCodeName" placeholder="பெயர் / Code Name (உதா: Dragon-01)" />
+        <input type="text" id="newMemId" placeholder="User ID" />
+        <input type="text" id="newMemPass" placeholder="Password" />
+        <input type="number" id="newMemDays" min="1" placeholder="எத்தனை நாட்கள் செல்லுபடியாகும்? (உதா: 30)" />
+        <button class="primary" onclick="window.createMemberAccount()">Member Account உருவாக்கு</button>
+        <p id="memCreateMsg" class="msg"></p>
+
+        <h4>உருவாக்கப்பட்ட Members பட்டியல்</h4>
+        <div id="adminMembersList" class="chat-box" style="height:160px;"></div>
+      </div>
+
+      <!-- தனிப்பட்ட 1-to-1 Chat (Admin <-> ஒவ்வொரு யூசரும்) -->
+      <div class="section-box">
+        <h3>தனிப்பட்ட Member Chat (Admin ⇄ Member)</h3>
+        <select id="adminChatSelect" onchange="window.renderAdminPrivateChat()">
+          <option value="">-- பேச விரும்பும் Member-ஐத் தேர்ந்தெடுக்கவும் --</option>
+        </select>
+        <div id="adminPrivateChatBox" class="chat-box"></div>
+        <input type="text" id="adminPrivateChatInput" placeholder="இந்த Member-க்கு மட்டும் மெசேஜ் எழுதவும்..." />
+        <button class="primary" onclick="window.sendAdminPrivateChat()">அனுப்பு</button>
+        <p id="adminChatStatus" class="msg"></p>
+      </div>
+
+      <!-- Store பொருட்கள் -->
+      <div class="section-box">
+        <h3>Store பொருள் சேர்க்கவும் (Photo & Description)</h3>
+        <input type="text" id="sTitle" placeholder="பொருளின் பெயர்" />
+        <input type="text" id="sPrice" placeholder="விலை / ரேட்" />
+        <input type="text" id="sImg" placeholder="படத்தின் URL (Photo URL)" />
+        <textarea id="sDesc" placeholder="Description"></textarea>
+        <button class="primary" onclick="window.addItem('store')">Store-இல் சேர்</button>
+      </div>
+
+      <!-- Second Area பொருட்கள் -->
+      <div class="section-box">
+        <h3>Second Area பொருள் சேர்க்கவும் (Photo & Description)</h3>
+        <input type="text" id="mTitle" placeholder="பொருளின் பெயர்" />
+        <input type="text" id="mPrice" placeholder="விலை / ரேட்" />
+        <input type="text" id="mImg" placeholder="படத்தின் URL (Photo URL)" />
+        <textarea id="mDesc" placeholder="Description"></textarea>
+        <button class="primary" onclick="window.addItem('second')">Second Area-வில் சேர்</button>
+      </div>
+
+      <!-- Member Data & Orders -->
+      <div class="section-box">
+        <h3>Second Area உறுப்பினர்கள் அனுப்பிய Data</h3>
+        <div id="adminMemberDataList" class="chat-box" style="height:160px;"></div>
+
+        <h3>Store ஆர்டர் விவரங்கள்</h3>
+        <div id="adminOrdersList" class="chat-box" style="height:160px;"></div>
+      </div>
+    </div>
+  </div>
+  
