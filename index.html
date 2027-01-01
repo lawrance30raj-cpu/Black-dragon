@@ -521,3 +521,167 @@
       const safeKey = encodeURIComponent(currentUser);
       renderChatMessages("memberPrivateChatBox", latestPrivateChats[safeKey]);
     }
+
+    function renderItemsGrid(containerId, dataObj, target) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>பொருட்கள் இல்லை.</p>";
+        return;
+      }
+      const canDelete = (target === "store" && sessionRole === "storeAdmin") ||
+                        (target === "second" && sessionRole === "secretAdmin");
+      const entries = Object.entries(dataObj);
+      el.innerHTML = entries.map(([id, item]) => `
+        <div class="card">
+          ${item.img ? `<img src="${escapeHtml(item.img)}" alt="${escapeHtml(item.title || "")}" />` : ""}
+          <h4>${escapeHtml(item.title || "")}</h4>
+          <p><strong>${escapeHtml(item.price || "")}</strong></p>
+          <p>${escapeHtml(item.desc || "")}</p>
+          ${canDelete ? `<button class="del-btn" onclick="window.deleteItem('${target}', '${id}')">Delete</button>` : ""}
+        </div>
+      `).join("");
+    }
+
+    function renderAdminMembers(dataObj) {
+      const el = document.getElementById("adminMembersList");
+      const entries = Object.entries(dataObj || {});
+      if (entries.length === 0) {
+        el.innerHTML = "<p>உருவாக்கப்பட்ட Members இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = entries.map(([key, m]) => {
+        const info = getExpiryInfo(m);
+        const isShown = revealedMemberKeys.has(key);
+        const statusBadge = info.isExpired
+          ? `<span class="badge-exp">Expired</span>`
+          : `<span class="badge-ok">${info.remainingDays} நாள் மீதம்</span>`;
+        const credText = isShown
+          ? `ID: <code>${escapeHtml(m.userId)}</code> / Pass: <code>${escapeHtml(m.password)}</code>`
+          : `ID: <code>${escapeHtml(m.userId)}</code> / Pass: <code>••••••</code>`;
+        return `
+          <div class="data-row">
+            <div>
+              <b>${escapeHtml(m.codeName)}</b> — ${credText}<br />
+              <small>மொத்த நாட்கள்: ${m.days} நாள்</small> ${statusBadge}
+            </div>
+            <div>
+              <button class="ghost-btn" onclick="window.toggleRevealMemberCreds('${key}')">${isShown ? "மறை" : "காட்டு"}</button>
+              <button class="del-btn inline-btn" onclick="window.deleteMemberAccount('${key}')">நீக்கு</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAdminMemberData(dataObj) {
+      const el = document.getElementById("adminMemberDataList");
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>தரவு எதுவும் இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = Object.values(dataObj).map(d => `
+        <div class="data-row">
+          <div>
+            <b>${escapeHtml(d.codeName || d.user)}</b> (${escapeHtml(d.user)}): ${escapeHtml(d.note)}<br />
+            <small>${escapeHtml(d.time || "")}</small>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderAdminOrders(dataObj) {
+      const el = document.getElementById("adminOrdersList");
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>ஆர்டர்கள் இல்லை.</p>";
+        return;
+      }
+      el.innerHTML = Object.values(dataObj).map(o => `
+        <div class="data-row">
+          <div>
+            <b>${escapeHtml(o.name)}</b> — ${escapeHtml(o.item)} (${escapeHtml(o.contact)})<br />
+            <small>${escapeHtml(o.time || "")}</small>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function syncUI() {
+      document.getElementById("logoutBtn").style.display = sessionRole ? "inline-block" : "none";
+
+      if (sessionRole === "storeAdmin") {
+        document.getElementById("storeAdminLoginBox").classList.add("hidden");
+        document.getElementById("storeAdminPanel").classList.remove("hidden");
+        renderAdminOrders(latestOrders);
+      } else {
+        document.getElementById("storeAdminLoginBox").classList.remove("hidden");
+        document.getElementById("storeAdminPanel").classList.add("hidden");
+      }
+
+      if (sessionRole === "secretAdmin") {
+        document.getElementById("secondLoginBox").classList.add("hidden");
+        document.getElementById("secretAdminPanel").classList.remove("hidden");
+        document.getElementById("memberWorkspace").classList.add("hidden");
+        renderAdminMembers(latestMembers);
+        renderAdminChatDropdown();
+        window.renderAdminPrivateChat();
+        renderAdminMemberData(latestMemberNotes);
+      } else if (sessionRole === "member") {
+        document.getElementById("secondLoginBox").classList.add("hidden");
+        document.getElementById("secretAdminPanel").classList.add("hidden");
+        document.getElementById("memberWorkspace").classList.remove("hidden");
+        document.getElementById("activeMemberLabel").textContent = `${currentCodeName} (${currentUser})`;
+        renderMemberPrivateChat();
+      } else {
+        document.getElementById("secondLoginBox").classList.remove("hidden");
+        document.getElementById("secretAdminPanel").classList.add("hidden");
+        document.getElementById("memberWorkspace").classList.add("hidden");
+      }
+
+      renderItemsGrid("storeItems", latestStoreItems, "store");
+      renderItemsGrid("secondItems", latestSecondItems, "second");
+    }
+
+    onValue(ref(db, "adminConfig"), snap => {
+      const val = snap.val();
+      if (val) {
+        if (val.store && val.store.user && val.store.pass) adminCreds.store = val.store;
+        if (val.secret && val.secret.user && val.secret.pass) adminCreds.secret = val.secret;
+      }
+      syncUI();
+    });
+
+    onValue(ref(db, "members"), snap => {
+      latestMembers = snap.val() || {};
+      syncUI();
+    });
+
+    onValue(ref(db, "privateChats"), snap => {
+      latestPrivateChats = snap.val() || {};
+      syncUI();
+    });
+
+    onValue(ref(db, "storeItems"), snap => {
+      latestStoreItems = snap.val();
+      syncUI();
+    });
+
+    onValue(ref(db, "secondItems"), snap => {
+      latestSecondItems = snap.val();
+      syncUI();
+    });
+
+    onValue(ref(db, "memberData"), snap => {
+      latestMemberNotes = snap.val() || {};
+      syncUI();
+    });
+
+    onValue(ref(db, "orders"), snap => {
+      latestOrders = snap.val() || {};
+      syncUI();
+    });
+
+    syncUI();
+  </script>
+</body>
+</html>
