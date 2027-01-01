@@ -304,3 +304,684 @@
       };
     }
     
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function isSafeImageSrc(src) {
+      if (!src || typeof src !== "string") return false;
+      const trimmed = src.trim();
+      return trimmed.startsWith("data:image/") ||
+             trimmed.startsWith("https://") ||
+             trimmed.startsWith("http://");
+    }
+
+    function compressImageFile(file, maxWidth = 600, quality = 0.72) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve(canvas.toDataURL("image/jpeg", quality));
+          };
+          img.onerror = reject;
+          img.src = reader.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    window.handleImageSelect = async function(target) {
+      const isStore = target === "store";
+      const fileInput = document.getElementById(isStore ? "sFile" : "mFile");
+      const previewEl = document.getElementById(isStore ? "sPreview" : "mPreview");
+      const statusEl = document.getElementById(isStore ? "storeItemAddMsg" : "secondItemAddMsg");
+      const file = fileInput?.files?.[0];
+
+      if (!file) {
+        if (isStore) selectedStorePhotoData = "";
+        else selectedSecondPhotoData = "";
+        previewEl.style.display = "none";
+        previewEl.src = "";
+        return;
+      }
+
+      try {
+        statusEl.textContent = "Preparing photo...";
+        const compressed = await compressImageFile(file, 600, 0.7);
+        if (isStore) selectedStorePhotoData = compressed;
+        else selectedSecondPhotoData = compressed;
+        previewEl.src = compressed;
+        previewEl.style.display = "block";
+        statusEl.textContent = "Photo selected.";
+      } catch (err) {
+        statusEl.textContent = "Could not read photo: " + (err.message || err);
+      }
+    };
+
+    window.handleQrSelect = async function(target) {
+      const isStore = target === "store";
+      const fileInput = document.getElementById(isStore ? "storeQrFile" : "secretQrFile");
+      const previewEl = document.getElementById(isStore ? "storeQrPreview" : "secretQrPreview");
+      const statusEl = document.getElementById(isStore ? "storeQrMsg" : "secretQrMsg");
+      const file = fileInput?.files?.[0];
+
+      if (!file) {
+        if (isStore) selectedStoreQrData = "";
+        else selectedSecretQrData = "";
+        previewEl.style.display = "none";
+        previewEl.src = "";
+        return;
+      }
+
+      try {
+        statusEl.textContent = "Preparing QR Code...";
+        const compressed = await compressImageFile(file, 500, 0.82);
+        if (isStore) selectedStoreQrData = compressed;
+        else selectedSecretQrData = compressed;
+        previewEl.src = compressed;
+        previewEl.style.display = "block";
+        statusEl.textContent = "QR Code selected. Click 'Save QR Code'.";
+      } catch (err) {
+        statusEl.textContent = "Could not read QR Code image: " + (err.message || err);
+      }
+    };
+
+    window.saveQrCode = async function(target) {
+      const isStore = target === "store";
+      if (isStore && sessionRole !== "storeAdmin") return;
+      if (!isStore && sessionRole !== "secretAdmin") return;
+
+      const slot = document.getElementById(isStore ? "storeQrSlot" : "secretQrSlot").value;
+      const labelInput = document.getElementById(isStore ? "storeQrLabel" : "secretQrLabel");
+      const urlInput = document.getElementById(isStore ? "storeQrUrl" : "secretQrUrl");
+      const statusEl = document.getElementById(isStore ? "storeQrMsg" : "secretQrMsg");
+      const chosenData = isStore ? selectedStoreQrData : selectedSecretQrData;
+      const finalSrc = chosenData || urlInput.value.trim();
+      const label = labelInput.value.trim() || slot.toUpperCase();
+
+      if (!finalSrc || !isSafeImageSrc(finalSrc)) {
+        statusEl.textContent = "Please select a QR Code photo from your phone or enter a valid image URL.";
+        return;
+      }
+
+      try {
+        await set(ref(db, `qrConfig/${target}/${slot}`), { label, src: finalSrc });
+        if (!latestQrConfig[target]) latestQrConfig[target] = {};
+        latestQrConfig[target][slot] = { label, src: finalSrc };
+
+        labelInput.value = "";
+        urlInput.value = "";
+        document.getElementById(isStore ? "storeQrFile" : "secretQrFile").value = "";
+        const previewEl = document.getElementById(isStore ? "storeQrPreview" : "secretQrPreview");
+        previewEl.src = "";
+        previewEl.style.display = "none";
+        if (isStore) selectedStoreQrData = "";
+        else selectedSecretQrData = "";
+        renderQrDisplays();
+        statusEl.textContent = `${label} saved.`;
+      } catch (err) {
+        statusEl.textContent = "Failed to save QR Code: " + (err.message || err);
+      }
+    };
+
+    function buildQrCardsHtml(qrObj) {
+      const slots = ["qr1", "qr2", "qr3"];
+      const cards = [];
+      slots.forEach(s => {
+        const entry = qrObj?.[s];
+        const src = typeof entry === "string" ? entry : entry?.src;
+        const label = typeof entry === "object" && entry?.label ? entry.label : s.toUpperCase();
+        if (isSafeImageSrc(src)) {
+          cards.push(`
+            <div class="qr-card">
+              <div><strong>${escapeHtml(label)}</strong></div>
+              <img src="${escapeHtml(src.trim())}" alt="${escapeHtml(label)}" />
+            </div>
+          `);
+        }
+      });
+      return cards;
+    }
+
+    function renderQrDisplays() {
+      const storeBox = document.getElementById("storeQrDisplay");
+      const storeGrid = document.getElementById("storeQrGrid");
+      const storeChoice = document.getElementById("buyerQrChoice");
+      if (storeBox && storeGrid) {
+        const storeCards = buildQrCardsHtml(latestQrConfig.store);
+        if (storeCards.length > 0) {
+          storeGrid.innerHTML = storeCards.join("");
+          storeBox.style.display = "block";
+        } else {
+          storeGrid.innerHTML = "";
+          storeBox.style.display = "none";
+        }
+      }
+      if (storeChoice) {
+        const opts = ["qr1", "qr2", "qr3"].map(s => {
+          const entry = latestQrConfig.store?.[s];
+          const label = typeof entry === "object" && entry?.label ? entry.label : s.toUpperCase();
+          return `<option value="${escapeHtml(label)}">Paid via ${escapeHtml(label)}</option>`;
+        });
+        const prev = storeChoice.value;
+        storeChoice.innerHTML = opts.join("");
+        if (prev) storeChoice.value = prev;
+      }
+
+      const secretBox = document.getElementById("secretQrDisplay");
+      const secretGrid = document.getElementById("secretQrGrid");
+      if (secretBox && secretGrid) {
+        const secretCards = buildQrCardsHtml(latestQrConfig.secret);
+        if (secretCards.length > 0) {
+          secretGrid.innerHTML = secretCards.join("");
+          secretBox.style.display = "block";
+        } else {
+          secretGrid.innerHTML = "";
+          secretBox.style.display = "none";
+        }
+      }
+    }
+
+    window.toggleRevealMemberCreds = function(key) {
+      if (revealedMemberKeys.has(key)) {
+        revealedMemberKeys.delete(key);
+      } else {
+        revealedMemberKeys.add(key);
+      }
+      renderAdminMembers(latestMembers);
+    };
+
+    window.showView = function(viewId) {
+      ["store", "storeAdmin", "secondArea"].forEach(id => {
+        document.getElementById(id).classList.add("hidden");
+      });
+      document.getElementById(viewId).classList.remove("hidden");
+      syncUI();
+    };
+
+    window.loginStoreAdmin = function() {
+      const u = document.getElementById("storeAdminUser").value.trim();
+      const p = document.getElementById("storeAdminPass").value.trim();
+      if (u === adminCreds.store.user && p === adminCreds.store.pass) {
+        sessionRole = "storeAdmin";
+        currentUser = u;
+        currentCodeName = "Store Admin";
+        document.getElementById("storeAdminMsg").textContent = "";
+        syncUI();
+      } else {
+        document.getElementById("storeAdminMsg").textContent = "Invalid User ID or Password.";
+      }
+    };
+
+    window.loginSecondArea = function() {
+      const u = document.getElementById("secUser").value.trim();
+      const p = document.getElementById("secPass").value.trim();
+
+      if (u === adminCreds.secret.user && p === adminCreds.secret.pass) {
+        sessionRole = "secretAdmin";
+        currentUser = u;
+        currentCodeName = "Secret Admin";
+        document.getElementById("secondLoginMsg").textContent = "";
+        syncUI();
+        return;
+      }
+
+      const matchedEntry = Object.values(latestMembers).find(m => m.userId === u && m.password === p);
+      if (!matchedEntry) {
+        document.getElementById("secondLoginMsg").textContent = "Invalid User ID or Password.";
+        return;
+      }
+
+      const info = getExpiryInfo(matchedEntry);
+      if (info.isExpired) {
+        document.getElementById("secondLoginMsg").textContent = "This account has expired.";
+        return;
+      }
+
+      sessionRole = "member";
+      currentUser = matchedEntry.userId;
+      currentCodeName = matchedEntry.codeName;
+      document.getElementById("secondLoginMsg").textContent = "";
+      syncUI();
+    };
+
+    window.logout = function() {
+      sessionRole = null;
+      currentUser = null;
+      currentCodeName = null;
+      syncUI();
+      window.showView("store");
+    };
+
+    window.updateAdminCreds = async function(type) {
+      if (type === "store" && sessionRole !== "storeAdmin") return;
+      if (type === "secret" && sessionRole !== "secretAdmin") return;
+
+      const isStore = type === "store";
+      const newId = document.getElementById(isStore ? "changeStoreAdminId" : "changeSecretAdminId").value.trim();
+      const newPass = document.getElementById(isStore ? "changeStoreAdminPass" : "changeSecretAdminPass").value.trim();
+      const msgEl = document.getElementById(isStore ? "storeAdminCredMsg" : "secretAdminCredMsg");
+
+      if (!newId || !newPass) {
+        msgEl.textContent = "Please enter both a new User ID and Password.";
+        return;
+    }
+          
+      try {
+        await set(ref(db, `adminConfig/${type}`), { user: newId, pass: newPass });
+        adminCreds[type] = { user: newId, pass: newPass };
+        currentUser = newId;
+        document.getElementById(isStore ? "changeStoreAdminId" : "changeSecretAdminId").value = "";
+        document.getElementById(isStore ? "changeStoreAdminPass" : "changeSecretAdminPass").value = "";
+        msgEl.textContent = "User ID and Password updated.";
+      } catch (err) {
+        msgEl.textContent = "Failed to save (Check Database Rules): " + (err.message || err);
+      }
+    };
+
+    window.createMemberAccount = async function() {
+      if (sessionRole !== "secretAdmin") return;
+      const codeName = document.getElementById("newMemCodeName").value.trim();
+      const userId = document.getElementById("newMemId").value.trim();
+      const password = document.getElementById("newMemPass").value.trim();
+      const days = Number(document.getElementById("newMemDays").value);
+
+      if (!codeName || !userId || !password || !days || days < 1) {
+        document.getElementById("memCreateMsg").textContent = "Please enter Name/Code Name, User ID, Password, and valid days.";
+        return;
+      }
+
+      const safeKey = encodeURIComponent(userId);
+      try {
+        await set(ref(db, `members/${safeKey}`), {
+          codeName,
+          userId,
+          password,
+          days,
+          createdAt: Date.now()
+        });
+
+        document.getElementById("newMemCodeName").value = "";
+        document.getElementById("newMemId").value = "";
+        document.getElementById("newMemPass").value = "";
+        document.getElementById("newMemDays").value = "";
+        document.getElementById("memCreateMsg").textContent = `${codeName} (${userId}) created for ${days} days.`;
+      } catch (err) {
+        document.getElementById("memCreateMsg").textContent = "Failed to create member: " + (err.message || err);
+      }
+    };
+
+    window.deleteMemberAccount = async function(safeKey) {
+      if (sessionRole !== "secretAdmin") return;
+      await remove(ref(db, `members/${safeKey}`));
+    };
+
+    window.addItem = async function(target) {
+      const isStore = target === "store";
+      if (isStore && sessionRole !== "storeAdmin") return;
+      if (!isStore && sessionRole !== "secretAdmin") return;
+
+      const title = document.getElementById(isStore ? "sTitle" : "mTitle").value.trim();
+      const price = document.getElementById(isStore ? "sPrice" : "mPrice").value.trim();
+      const urlVal = document.getElementById(isStore ? "sImg" : "mImg").value.trim();
+      const desc = document.getElementById(isStore ? "sDesc" : "mDesc").value.trim();
+      const statusEl = document.getElementById(isStore ? "storeItemAddMsg" : "secondItemAddMsg");
+
+      const uploadedPhoto = isStore ? selectedStorePhotoData : selectedSecondPhotoData;
+      const img = uploadedPhoto || urlVal;
+
+      if (!title || !price) {
+        statusEl.textContent = "Please enter Item Name and Price.";
+        return;
+      }
+
+      try {
+        const listRef = ref(db, isStore ? "storeItems" : "secondItems");
+        await push(listRef, { title, price, img, desc, createdAt: Date.now() });
+
+        document.getElementById(isStore ? "sTitle" : "mTitle").value = "";
+        document.getElementById(isStore ? "sPrice" : "mPrice").value = "";
+        document.getElementById(isStore ? "sImg" : "mImg").value = "";
+        document.getElementById(isStore ? "sDesc" : "mDesc").value = "";
+        document.getElementById(isStore ? "sFile" : "mFile").value = "";
+
+        const previewEl = document.getElementById(isStore ? "sPreview" : "mPreview");
+        previewEl.src = "";
+        previewEl.style.display = "none";
+
+        if (isStore) selectedStorePhotoData = "";
+        else selectedSecondPhotoData = "";
+
+        statusEl.textContent = "Item added.";
+      } catch (err) {
+        statusEl.textContent = "Failed to add item (Check Database Rules): " + (err.message || err);
+      }
+    };
+
+    window.deleteItem = async function(target, itemId) {
+      const isStore = target === "store";
+      if (isStore && sessionRole !== "storeAdmin") return;
+      if (!isStore && sessionRole !== "secretAdmin") return;
+      const path = isStore ? `storeItems/${itemId}` : `secondItems/${itemId}`;
+      await remove(ref(db, path));
+    };
+
+    window.saveOrder = async function() {
+      const name = document.getElementById("buyerName").value.trim();
+      const contact = document.getElementById("buyerContact").value.trim();
+      const item = document.getElementById("buyerItem").value.trim();
+      const qrMethod = document.getElementById("buyerQrChoice")?.value || "QR";
+      if (!name || !contact || !item) {
+        document.getElementById("orderMsg").textContent = "Please fill in all fields.";
+        return;
+      }
+      await push(ref(db, "orders"), {
+        name,
+        contact,
+        item,
+        qrMethod,
+        status: "Order OK",
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("buyerName").value = "";
+      document.getElementById("buyerContact").value = "";
+      document.getElementById("buyerItem").value = "";
+      document.getElementById("orderMsg").textContent = "Order OK! Payment confirmation and order saved.";
+    };
+
+    window.toggleOrderStatus = async function(orderId, currentStatus) {
+      if (sessionRole !== "storeAdmin") return;
+      const nextStatus = currentStatus === "Order OK" ? "Pending" : "Order OK";
+      await update(ref(db, `orders/${orderId}`), { status: nextStatus });
+    };
+
+    window.saveMemberData = async function() {
+      if (sessionRole !== "member" || !currentUser) return;
+      const note = document.getElementById("memberPrivateNote").value.trim();
+      if (!note) return;
+      await push(ref(db, "memberData"), {
+        user: currentUser,
+        codeName: currentCodeName || currentUser,
+        note,
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("memberPrivateNote").value = "";
+      document.getElementById("memberSaveMsg").textContent = "Your data has been saved.";
+    };
+
+    window.sendAdminPrivateChat = async function() {
+      if (sessionRole !== "secretAdmin") return;
+      const targetUserId = document.getElementById("adminChatSelect").value;
+      const text = document.getElementById("adminPrivateChatInput").value.trim();
+      if (!targetUserId) {
+        document.getElementById("adminChatStatus").textContent = "Please select a member first.";
+        return;
+      }
+      if (!text) return;
+
+      const safeKey = encodeURIComponent(targetUserId);
+      await push(ref(db, `privateChats/${safeKey}`), {
+        sender: "admin",
+        senderName: "Admin",
+        text,
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("adminPrivateChatInput").value = "";
+      document.getElementById("adminChatStatus").textContent = "";
+    };
+
+    window.sendMemberPrivateChat = async function() {
+      if (sessionRole !== "member" || !currentUser) return;
+      const text = document.getElementById("memberPrivateChatInput").value.trim();
+      if (!text) return;
+
+      const safeKey = encodeURIComponent(currentUser);
+      await push(ref(db, `privateChats/${safeKey}`), {
+        sender: "member",
+        senderName: currentCodeName || currentUser,
+        text,
+        time: new Date().toLocaleString()
+      });
+      document.getElementById("memberPrivateChatInput").value = "";
+    };
+
+    function renderChatMessages(containerId, msgObj) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const msgs = Object.values(msgObj || {});
+      if (msgs.length === 0) {
+        el.innerHTML = "<p>No messages yet.</p>";
+        return;
+      }
+      el.innerHTML = msgs.map(m => `
+        <div class="msg-bubble ${m.sender === 'admin' ? 'msg-admin' : 'msg-member'}">
+          <strong>${escapeHtml(m.senderName)}:</strong> ${escapeHtml(m.text)}<br />
+          <small style="color:#4b5563;">${escapeHtml(m.time || "")}</small>
+        </div>
+      `).join("");
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function renderAdminChatDropdown() {
+      const sel = document.getElementById("adminChatSelect");
+      if (!sel) return;
+      const prev = sel.value;
+      const users = Object.values(latestMembers || {});
+      sel.innerHTML = `<option value="">-- Select a Member to Chat --</option>` +
+        users.map(u => `<option value="${escapeHtml(u.userId)}">${escapeHtml(u.codeName)} (${escapeHtml(u.userId)})</option>`).join("");
+      if (prev) sel.value = prev;
+    }
+
+    window.renderAdminPrivateChat = function() {
+      const targetUserId = document.getElementById("adminChatSelect")?.value;
+      if (!targetUserId) {
+        const el = document.getElementById("adminPrivateChatBox");
+        if (el) el.innerHTML = "<p>Select a member above to start chatting.</p>";
+        return;
+      }
+      const safeKey = encodeURIComponent(targetUserId);
+      renderChatMessages("adminPrivateChatBox", latestPrivateChats[safeKey]);
+    };
+
+    function renderMemberPrivateChat() {
+      if (sessionRole !== "member" || !currentUser) return;
+      const safeKey = encodeURIComponent(currentUser);
+      renderChatMessages("memberPrivateChatBox", latestPrivateChats[safeKey]);
+    }
+
+    function renderItemsGrid(containerId, dataObj, target) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>No items available.</p>";
+        return;
+      }
+      const canDelete = (target === "store" && sessionRole === "storeAdmin") ||
+                        (target === "second" && sessionRole === "secretAdmin");
+      const entries = Object.entries(dataObj);
+      el.innerHTML = entries.map(([id, item]) => {
+        const validImg = isSafeImageSrc(item.img) ? escapeHtml(item.img.trim()) : "";
+        return `
+          <div class="card">
+            ${validImg ? `<img src="${validImg}" alt="${escapeHtml(item.title || "")}" />` : ""}
+            <h4>${escapeHtml(item.title || "")}</h4>
+            <p><strong>${escapeHtml(item.price || "")}</strong></p>
+            <p>${escapeHtml(item.desc || "")}</p>
+            ${canDelete ? `<button class="del-btn" onclick="window.deleteItem('${target}', '${id}')">Delete</button>` : ""}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAdminMembers(dataObj) {
+      const el = document.getElementById("adminMembersList");
+      const entries = Object.entries(dataObj || {});
+      if (entries.length === 0) {
+        el.innerHTML = "<p>No member accounts created yet.</p>";
+        return;
+      }
+      el.innerHTML = entries.map(([key, m]) => {
+        const info = getExpiryInfo(m);
+        const isShown = revealedMemberKeys.has(key);
+        const statusBadge = info.isExpired
+          ? `<span class="badge-exp">Expired</span>`
+          : `<span class="badge-ok">${info.remainingDays} days left</span>`;
+        const credText = isShown
+          ? `ID: <code>${escapeHtml(m.userId)}</code> / Pass: <code>${escapeHtml(m.password)}</code>`
+          : `ID: <code>${escapeHtml(m.userId)}</code> / Pass: <code>••••••</code>`;
+        return `
+          <div class="data-row">
+            <div>
+              <b>${escapeHtml(m.codeName)}</b> — ${credText}<br />
+              <small>Total: ${m.days} days</small> ${statusBadge}
+            </div>
+            <div>
+              <button class="ghost-btn" onclick="window.toggleRevealMemberCreds('${key}')">${isShown ? "Hide" : "Show"}</button>
+              <button class="del-btn inline-btn" onclick="window.deleteMemberAccount('${key}')">Delete</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderAdminMemberData(dataObj) {
+      const el = document.getElementById("adminMemberDataList");
+      if (!dataObj || Object.keys(dataObj).length === 0) {
+        el.innerHTML = "<p>No data submitted yet.</p>";
+        return;
+      }
+      el.innerHTML = Object.values(dataObj).map(d => `
+        <div class="data-row">
+          <div>
+            <b>${escapeHtml(d.codeName || d.user)}</b> (${escapeHtml(d.user)}): ${escapeHtml(d.note)}<br />
+            <small>${escapeHtml(d.time || "")}</small>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function renderAdminOrders(dataObj) {
+      const el = document.getElementById("adminOrdersList");
+      const entries = Object.entries(dataObj || {});
+      if (entries.length === 0) {
+        el.innerHTML = "<p>No orders yet.</p>";
+        return;
+      }
+      el.innerHTML = entries.map(([id, o]) => {
+        const st = o.status || "Order OK";
+        const badgeClass = st === "Order OK" ? "badge-ok" : "badge-exp";
+        return `
+          <div class="data-row">
+            <div>
+              <b>${escapeHtml(o.name)}</b> — ${escapeHtml(o.item)} (${escapeHtml(o.contact)})<br />
+              <small>${escapeHtml(o.qrMethod || "QR")} • <span class="${badgeClass}">${escapeHtml(st)}</span> • ${escapeHtml(o.time || "")}</small>
+            </div>
+            <div>
+              <button class="ghost-btn" onclick="window.toggleOrderStatus('${id}', '${escapeHtml(st)}')">Toggle Status</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function syncUI() {
+      document.getElementById("logoutBtn").style.display = sessionRole ? "inline-block" : "none";
+
+      if (sessionRole === "storeAdmin") {
+        document.getElementById("storeAdminLoginBox").classList.add("hidden");
+        document.getElementById("storeAdminPanel").classList.remove("hidden");
+        renderAdminOrders(latestOrders);
+      } else {
+        document.getElementById("storeAdminLoginBox").classList.remove("hidden");
+        document.getElementById("storeAdminPanel").classList.add("hidden");
+      }
+
+      if (sessionRole === "secretAdmin") {
+        document.getElementById("secondLoginBox").classList.add("hidden");
+        document.getElementById("secretAdminPanel").classList.remove("hidden");
+        document.getElementById("memberWorkspace").classList.add("hidden");
+        renderAdminMembers(latestMembers);
+        renderAdminChatDropdown();
+        window.renderAdminPrivateChat();
+        renderAdminMemberData(latestMemberNotes);
+      } else if (sessionRole === "member") {
+        document.getElementById("secondLoginBox").classList.add("hidden");
+        document.getElementById("secretAdminPanel").classList.add("hidden");
+        document.getElementById("memberWorkspace").classList.remove("hidden");
+        document.getElementById("activeMemberLabel").textContent = `${currentCodeName} (${currentUser})`;
+        renderMemberPrivateChat();
+      } else {
+        document.getElementById("secondLoginBox").classList.remove("hidden");
+        document.getElementById("secretAdminPanel").classList.add("hidden");
+        document.getElementById("memberWorkspace").classList.add("hidden");
+      }
+
+      renderQrDisplays();
+      renderItemsGrid("storeItems", latestStoreItems, "store");
+      renderItemsGrid("secondItems", latestSecondItems, "second");
+    }
+
+    onValue(ref(db, "qrConfig"), snap => {
+      const val = snap.val();
+      if (val) {
+        latestQrConfig.store = typeof val.store === "object" && val.store !== null ? val.store : {};
+        latestQrConfig.secret = typeof val.secret === "object" && val.secret !== null ? val.secret : {};
+      }
+      syncUI();
+    });
+
+    onValue(ref(db, "adminConfig"), snap => {
+      const val = snap.val();
+      if (val) {
+        if (val.store && val.store.user && val.store.pass) adminCreds.store = val.store;
+        if (val.secret && val.secret.user && val.secret.pass) adminCreds.secret = val.secret;
+      }
+      syncUI();
+    });
+
+    onValue(ref(db, "members"), snap => {
+      latestMembers = snap.val() || {};
+      syncUI();
+    });
+
+    onValue(ref(db, "privateChats"), snap => {
+      latestPrivateChats = snap.val() || {};
+      syncUI();
+    });
+
+    onValue(ref(db, "storeItems"), snap => {
+      latestStoreItems = snap.val();
+      syncUI();
+    });
+
+    onValue(ref(db, "secondItems"), snap => {
+      latestSecondItems = snap.val();
+      syncUI();
+    });
+
+    onValue(ref(db, "memberData"), snap => {
+      latestMemberNotes = snap.val() || {};
+      syncUI();
+    });
+
+    onValue(ref(db, "orders"), snap => {
+      latestOrders = snap.val() || {};
+      syncUI();
+    });
+
+    syncUI();
+  </script>
+</body>
+</html>
