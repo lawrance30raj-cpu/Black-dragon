@@ -1,1 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Black Dragon</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f3f4f6; color: #111827; }
+    header { background: #111827; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    header button { padding: 6px 12px; cursor: pointer; border-radius: 4px; border: none; background: #374151; color: #fff; }
+    header button:hover { background: #4b5563; }
+    .container { max-width: 940px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+    .card { border: 1px solid #e5e7eb; padding: 12px; border-radius: 6px; background: #fafafa; }
+    .card img { width: 100%; height: 140px; object-fit: cover; border-radius: 4px; background: #e5e7eb; }
+    .preview-img { width: 120px; height: 90px; object-fit: cover; border-radius: 4px; border: 1px solid #d1d5db; display: none; margin-top: 6px; }
+    .qr-box { border: 1px dashed #9ca3af; border-radius: 8px; padding: 14px; margin: 14px 0; background: #f9fafb; display: none; }
+    .qr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-top: 10px; }
+    .qr-card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; background: #fff; text-align: center; }
+    .qr-card img { width: 150px; height: 150px; object-fit: contain; border-radius: 4px; }
+    .hidden { display: none; }
+    input, textarea, select, button { padding: 9px; margin: 5px 0; width: 100%; box-sizing: border-box; border-radius: 4px; border: 1px solid #d1d5db; background: #fff; }
+    button.primary { background: #111827; color: #fff; border: none; cursor: pointer; }
+    button.primary:hover { background: #1f2937; }
+    button.inline-btn { width: auto; margin-left: 6px; }
+    button.del-btn { background: #dc2626; color: #fff; border: none; margin-top: 8px; cursor: pointer; }
+    button.ghost-btn { background: #e5e7eb; color: #111827; border: none; cursor: pointer; font-size: 12px; padding: 4px 8px; }
+    .chat-box { border: 1px solid #d1d5db; height: 220px; overflow-y: auto; padding: 10px; border-radius: 6px; background: #fafafa; margin-bottom: 10px; }
+    .msg-bubble { padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; max-width: 80%; word-wrap: break-word; }
+    .msg-admin { background: #dbeafe; margin-left: auto; text-align: right; }
+    .msg-member { background: #e5e7eb; margin-right: auto; text-align: left; }
+    .data-row { border-bottom: 1px solid #e5e7eb; padding: 8px 0; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge-ok { color: #065f46; background: #d1fae5; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+    .badge-exp { color: #991b1b; background: #fee2e2; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+    footer { text-align: center; padding: 24px; color: #6b7280; }
+    .secret-dot { cursor: pointer; font-size: 20px; user-select: none; padding: 6px 12px; }
+    .msg { font-size: 14px; margin-top: 6px; }
+    .section-box { border: 1px solid #e5e7eb; border-radius: 6px; padding: 14px; margin-top: 18px; background: #fcfcfd; }
+    .field-label { font-size: 13px; color: #374151; margin-top: 6px; display: block; }
+  </style>
+</head>
+<body>
 
+  <header>
+    <div><strong>Black Dragon</strong></div>
+    <div>
+      <button class="inline-btn" onclick="window.showView('store')">Store</button>
+      <button class="inline-btn" onclick="window.showView('storeAdmin')">Admin</button>
+      <button class="inline-btn" id="logoutBtn" style="display:none; background:#dc2626;" onclick="window.logout()">Logout</button>
+    </div>
+  </header>
+
+  <!-- 1. E-Commerce Store Section -->
+  <div id="store" class="container">
+    <h2>Black Dragon Store</h2>
+    <div id="storeItems" class="grid"></div>
+
+    <hr style="margin:24px 0; border:none; border-top:1px solid #e5e7eb;" />
+    <h3>Order Details</h3>
+
+    <div id="storeQrDisplay" class="qr-box">
+      <div style="text-align:center;"><strong>Payment QR Codes</strong></div>
+      <div id="storeQrGrid" class="qr-grid"></div>
+      <div style="font-size:13px; color:#4b5563; margin-top:8px; text-align:center;">
+        Scan any available QR Code to pay, select which QR you used below, and confirm your order.
+      </div>
+    </div>
+
+    <input type="text" id="buyerName" placeholder="Your Name" />
+    <input type="text" id="buyerContact" placeholder="Contact Details" />
+    <input type="text" id="buyerItem" placeholder="Item Name You Want to Buy" />
+    <select id="buyerQrChoice">
+      <option value="QR 1">Paid via QR 1</option>
+      <option value="QR 2">Paid via QR 2</option>
+      <option value="QR 3">Paid via QR 3</option>
+    </select>
+    <button class="primary" onclick="window.saveOrder()">Payment Sent - Order OK</button>
+    <p id="orderMsg" class="msg"></p>
+  </div>
+
+  <!-- 2. Store Admin Section -->
+  <div id="storeAdmin" class="container hidden">
+    <h2>Store Admin</h2>
+
+    <div id="storeAdminLoginBox">
+      <input type="text" id="storeAdminUser" placeholder="Admin User ID" />
+      <input type="password" id="storeAdminPass" placeholder="Admin Password" />
+      <button class="primary" onclick="window.loginStoreAdmin()">Admin Login</button>
+      <p id="storeAdminMsg" class="msg"></p>
+    </div>
+
+    <div id="storeAdminPanel" class="hidden">
+      <div class="section-box">
+        <h3>Change Store Admin User ID & Password</h3>
+        <input type="text" id="changeStoreAdminId" placeholder="New Store Admin User ID" />
+        <input type="password" id="changeStoreAdminPass" placeholder="New Store Admin Password" />
+        <button class="primary" onclick="window.updateAdminCreds('store')">Save Store Admin</button>
+        <p id="storeAdminCredMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Upload Store QR Codes (Up to 3)</h3>
+        <label class="field-label" for="storeQrSlot">Choose QR Slot</label>
+        <select id="storeQrSlot">
+          <option value="qr1">QR 1</option>
+          <option value="qr2">QR 2</option>
+          <option value="qr3">QR 3</option>
+        </select>
+        <input type="text" id="storeQrLabel" placeholder="QR Label (e.g., QR 1 / Option A)" />
+        <label class="field-label" for="storeQrFile">Select QR Code Photo from Phone</label>
+        <input type="file" id="storeQrFile" accept="image/*" onchange="window.handleQrSelect('store')" />
+        <img id="storeQrPreview" class="preview-img" alt="Store QR Preview" />
+        <input type="text" id="storeQrUrl" placeholder="Or QR Code Image URL (Optional)" />
+        <button class="primary" onclick="window.saveQrCode('store')">Save QR Code</button>
+        <p id="storeQrMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Add Store Item (Phone Photo & Description)</h3>
+        <input type="text" id="sTitle" placeholder="Item Name" />
+        <input type="text" id="sPrice" placeholder="Price" />
+        <label class="field-label" for="sFile">Select Photo from Phone</label>
+        <input type="file" id="sFile" accept="image/*" onchange="window.handleImageSelect('store')" />
+        <img id="sPreview" class="preview-img" alt="Store Preview" />
+        <input type="text" id="sImg" placeholder="Or Photo URL (Optional)" />
+        <textarea id="sDesc" placeholder="Description"></textarea>
+        <button class="primary" onclick="window.addItem('store')">Add to Store</button>
+        <p id="storeItemAddMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Store Orders</h3>
+        <div id="adminOrdersList" class="chat-box" style="height:200px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Second Area (Secret Admin & Member Section) -->
+  <div id="secondArea" class="container hidden">
+    <h2>Second Area</h2>
+
+    <div id="secondLoginBox">
+      <input type="text" id="secUser" placeholder="User ID" />
+      <input type="password" id="secPass" placeholder="Password" />
+      <button class="primary" onclick="window.loginSecondArea()">Login</button>
+      <p id="secondLoginMsg" class="msg"></p>
+    </div>
+
+    <!-- Secret Admin Panel -->
+    <div id="secretAdminPanel" class="hidden">
+      <p>Logged in as: <strong>Secret Admin</strong></p>
+
+      <div class="section-box">
+        <h3>Change Secret Admin User ID & Password</h3>
+        <input type="text" id="changeSecretAdminId" placeholder="New Secret Admin User ID" />
+        <input type="password" id="changeSecretAdminPass" placeholder="New Secret Admin Password" />
+        <button class="primary" onclick="window.updateAdminCreds('secret')">Save Secret Admin</button>
+        <p id="secretAdminCredMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Upload Second Area QR Codes (Up to 3)</h3>
+        <label class="field-label" for="secretQrSlot">Choose QR Slot</label>
+        <select id="secretQrSlot">
+          <option value="qr1">QR 1</option>
+          <option value="qr2">QR 2</option>
+          <option value="qr3">QR 3</option>
+        </select>
+        <input type="text" id="secretQrLabel" placeholder="QR Label (e.g., QR 1 / Option A)" />
+        <label class="field-label" for="secretQrFile">Select QR Code Photo from Phone</label>
+        <input type="file" id="secretQrFile" accept="image/*" onchange="window.handleQrSelect('secret')" />
+        <img id="secretQrPreview" class="preview-img" alt="Secret QR Preview" />
+        <input type="text" id="secretQrUrl" placeholder="Or QR Code Image URL (Optional)" />
+        <button class="primary" onclick="window.saveQrCode('secret')">Save QR Code</button>
+        <p id="secretQrMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Create Member Account</h3>
+        <input type="text" id="newMemCodeName" placeholder="Name / Code Name" />
+        <input type="text" id="newMemId" placeholder="User ID" />
+        <input type="password" id="newMemPass" placeholder="Password" />
+        <input type="number" id="newMemDays" min="1" placeholder="Validity Days" />
+        <button class="primary" onclick="window.createMemberAccount()">Create Member Account</button>
+        <p id="memCreateMsg" class="msg"></p>
+
+        <h4>Created Members</h4>
+        <div id="adminMembersList" class="chat-box" style="height:160px;"></div>
+      </div>
+
+      <div class="section-box">
+        <h3>Private Member Chat (Admin ⇄ Member)</h3>
+        <select id="adminChatSelect" onchange="window.renderAdminPrivateChat()">
+          <option value="">-- Select a Member to Chat --</option>
+        </select>
+        <div id="adminPrivateChatBox" class="chat-box"></div>
+        <input type="text" id="adminPrivateChatInput" placeholder="Write a message to this member..." />
+        <button class="primary" onclick="window.sendAdminPrivateChat()">Send</button>
+        <p id="adminChatStatus" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Add Second Area Item (Phone Photo & Description)</h3>
+        <input type="text" id="mTitle" placeholder="Item Name" />
+        <input type="text" id="mPrice" placeholder="Price" />
+        <label class="field-label" for="mFile">Select Photo from Phone</label>
+        <input type="file" id="mFile" accept="image/*" onchange="window.handleImageSelect('second')" />
+        <img id="mPreview" class="preview-img" alt="Second Area Preview" />
+        <input type="text" id="mImg" placeholder="Or Photo URL (Optional)" />
+        <textarea id="mDesc" placeholder="Description"></textarea>
+        <button class="primary" onclick="window.addItem('second')">Add to Second Area</button>
+        <p id="secondItemAddMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Member Submitted Data</h3>
+        <div id="adminMemberDataList" class="chat-box" style="height:160px;"></div>
+      </div>
+    </div>
+
+    <!-- Member Workspace -->
+    <div id="memberWorkspace" class="hidden">
+      <p>Logged in as: <strong id="activeMemberLabel"></strong></p>
+
+      <div id="secretQrDisplay" class="qr-box">
+        <div style="text-align:center;"><strong>Payment QR Codes</strong></div>
+        <div id="secretQrGrid" class="qr-grid"></div>
+      </div>
+
+      <div class="section-box">
+        <h3>Direct Chat with Admin</h3>
+        <div id="memberPrivateChatBox" class="chat-box"></div>
+        <input type="text" id="memberPrivateChatInput" placeholder="Write a message to Admin..." />
+        <button class="primary" onclick="window.sendMemberPrivateChat()">Send</button>
+      </div>
+
+      <h3 style="margin-top:20px;">Items</h3>
+      <div id="secondItems" class="grid"></div>
+
+      <h3 style="margin-top:20px;">Save Your Data</h3>
+      <textarea id="memberPrivateNote" placeholder="Write your note or data..."></textarea>
+      <button class="primary" onclick="window.saveMemberData()">Save Data</button>
+      <p id="memberSaveMsg" class="msg"></p>
+    </div>
+  </div>
+
+  <footer>
+    <span class="secret-dot" title="Second Area" onclick="window.showView('secondArea')">•</span>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, push, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCW3ufMclgH3UspXq95J2kczGuQgjWn_xA",
+      authDomain: "black-dragon-aed7f.firebaseapp.com",
+      databaseURL: "https://black-dragon-aed7f-default-rtdb.firebaseio.com",
+      projectId: "black-dragon-aed7f",
+      storageBucket: "black-dragon-aed7f.firebasestorage.app",
+      messagingSenderId: "584972536247",
+      appId: "1:584972536247:web:ab9ccfffae4d7e53684032",
+      measurementId: "G-E51LZTVSY8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let adminCreds = {
+      store: { user: "storeadmin", pass: "1234" },
+      secret: { user: "secretadmin", pass: "5678" }
+    };
