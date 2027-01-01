@@ -88,3 +88,219 @@
       <button class="primary" onclick="window.loginStoreAdmin()">Admin Login</button>
       <p id="storeAdminMsg" class="msg"></p>
     </div>
+    
+    <div id="storeAdminPanel" class="hidden">
+      <div class="section-box">
+        <h3>Change Store Admin User ID & Password</h3>
+        <input type="text" id="changeStoreAdminId" placeholder="New Store Admin User ID" />
+        <input type="password" id="changeStoreAdminPass" placeholder="New Store Admin Password" />
+        <button class="primary" onclick="window.updateAdminCreds('store')">Save Store Admin</button>
+        <p id="storeAdminCredMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Upload Store QR Codes (Up to 3)</h3>
+        <label class="field-label" for="storeQrSlot">Choose QR Slot</label>
+        <select id="storeQrSlot">
+          <option value="qr1">QR 1</option>
+          <option value="qr2">QR 2</option>
+          <option value="qr3">QR 3</option>
+        </select>
+        <input type="text" id="storeQrLabel" placeholder="QR Label (e.g., QR 1 / Option A)" />
+        <label class="field-label" for="storeQrFile">Select QR Code Photo from Phone</label>
+        <input type="file" id="storeQrFile" accept="image/*" onchange="window.handleQrSelect('store')" />
+        <img id="storeQrPreview" class="preview-img" alt="Store QR Preview" />
+        <input type="text" id="storeQrUrl" placeholder="Or QR Code Image URL (Optional)" />
+        <button class="primary" onclick="window.saveQrCode('store')">Save QR Code</button>
+        <p id="storeQrMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Add Store Item (Phone Photo & Description)</h3>
+        <input type="text" id="sTitle" placeholder="Item Name" />
+        <input type="text" id="sPrice" placeholder="Price" />
+        <label class="field-label" for="sFile">Select Photo from Phone</label>
+        <input type="file" id="sFile" accept="image/*" onchange="window.handleImageSelect('store')" />
+        <img id="sPreview" class="preview-img" alt="Store Preview" />
+        <input type="text" id="sImg" placeholder="Or Photo URL (Optional)" />
+        <textarea id="sDesc" placeholder="Description"></textarea>
+        <button class="primary" onclick="window.addItem('store')">Add to Store</button>
+        <p id="storeItemAddMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Store Orders</h3>
+        <div id="adminOrdersList" class="chat-box" style="height:200px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Second Area (Secret Admin & Member Section) -->
+  <div id="secondArea" class="container hidden">
+    <h2>Second Area</h2>
+
+    <div id="secondLoginBox">
+      <input type="text" id="secUser" placeholder="User ID" />
+      <input type="password" id="secPass" placeholder="Password" />
+      <button class="primary" onclick="window.loginSecondArea()">Login</button>
+      <p id="secondLoginMsg" class="msg"></p>
+    </div>
+
+    <!-- Secret Admin Panel -->
+    <div id="secretAdminPanel" class="hidden">
+      <p>Logged in as: <strong>Secret Admin</strong></p>
+
+      <div class="section-box">
+        <h3>Change Secret Admin User ID & Password</h3>
+        <input type="text" id="changeSecretAdminId" placeholder="New Secret Admin User ID" />
+        <input type="password" id="changeSecretAdminPass" placeholder="New Secret Admin Password" />
+        <button class="primary" onclick="window.updateAdminCreds('secret')">Save Secret Admin</button>
+        <p id="secretAdminCredMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Upload Second Area QR Codes (Up to 3)</h3>
+        <label class="field-label" for="secretQrSlot">Choose QR Slot</label>
+        <select id="secretQrSlot">
+          <option value="qr1">QR 1</option>
+          <option value="qr2">QR 2</option>
+          <option value="qr3">QR 3</option>
+        </select>
+        <input type="text" id="secretQrLabel" placeholder="QR Label (e.g., QR 1 / Option A)" />
+        <label class="field-label" for="secretQrFile">Select QR Code Photo from Phone</label>
+        <input type="file" id="secretQrFile" accept="image/*" onchange="window.handleQrSelect('secret')" />
+        <img id="secretQrPreview" class="preview-img" alt="Secret QR Preview" />
+        <input type="text" id="secretQrUrl" placeholder="Or QR Code Image URL (Optional)" />
+        <button class="primary" onclick="window.saveQrCode('secret')">Save QR Code</button>
+        <p id="secretQrMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Create Member Account</h3>
+        <input type="text" id="newMemCodeName" placeholder="Name / Code Name" />
+        <input type="text" id="newMemId" placeholder="User ID" />
+        <input type="password" id="newMemPass" placeholder="Password" />
+        <input type="number" id="newMemDays" min="1" placeholder="Validity Days" />
+        <button class="primary" onclick="window.createMemberAccount()">Create Member Account</button>
+        <p id="memCreateMsg" class="msg"></p>
+
+        <h4>Created Members</h4>
+        <div id="adminMembersList" class="chat-box" style="height:160px;"></div>
+      </div>
+
+      <div class="section-box">
+        <h3>Private Member Chat (Admin ⇄ Member)</h3>
+        <select id="adminChatSelect" onchange="window.renderAdminPrivateChat()">
+          <option value="">-- Select a Member to Chat --</option>
+        </select>
+        <div id="adminPrivateChatBox" class="chat-box"></div>
+        <input type="text" id="adminPrivateChatInput" placeholder="Write a message to this member..." />
+        <button class="primary" onclick="window.sendAdminPrivateChat()">Send</button>
+        <p id="adminChatStatus" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Add Second Area Item (Phone Photo & Description)</h3>
+        <input type="text" id="mTitle" placeholder="Item Name" />
+        <input type="text" id="mPrice" placeholder="Price" />
+        <label class="field-label" for="mFile">Select Photo from Phone</label>
+        <input type="file" id="mFile" accept="image/*" onchange="window.handleImageSelect('second')" />
+        <img id="mPreview" class="preview-img" alt="Second Area Preview" />
+        <input type="text" id="mImg" placeholder="Or Photo URL (Optional)" />
+        <textarea id="mDesc" placeholder="Description"></textarea>
+        <button class="primary" onclick="window.addItem('second')">Add to Second Area</button>
+        <p id="secondItemAddMsg" class="msg"></p>
+      </div>
+
+      <div class="section-box">
+        <h3>Member Submitted Data</h3>
+        <div id="adminMemberDataList" class="chat-box" style="height:160px;"></div>
+      </div>
+    </div>
+
+    <!-- Member Workspace -->
+    <div id="memberWorkspace" class="hidden">
+      <p>Logged in as: <strong id="activeMemberLabel"></strong></p>
+
+      <div id="secretQrDisplay" class="qr-box">
+        <div style="text-align:center;"><strong>Payment QR Codes</strong></div>
+        <div id="secretQrGrid" class="qr-grid"></div>
+      </div>
+
+      <div class="section-box">
+        <h3>Direct Chat with Admin</h3>
+        <div id="memberPrivateChatBox" class="chat-box"></div>
+        <input type="text" id="memberPrivateChatInput" placeholder="Write a message to Admin..." />
+        <button class="primary" onclick="window.sendMemberPrivateChat()">Send</button>
+      </div>
+
+      <h3 style="margin-top:20px;">Items</h3>
+      <div id="secondItems" class="grid"></div>
+
+      <h3 style="margin-top:20px;">Save Your Data</h3>
+      <textarea id="memberPrivateNote" placeholder="Write your note or data..."></textarea>
+      <button class="primary" onclick="window.saveMemberData()">Save Data</button>
+      <p id="memberSaveMsg" class="msg"></p>
+    </div>
+  </div>
+
+  <footer>
+    <span class="secret-dot" title="Second Area" onclick="window.showView('secondArea')">•</span>
+  </footer>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, push, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCW3ufMclgH3UspXq95J2kczGuQgjWn_xA",
+      authDomain: "black-dragon-aed7f.firebaseapp.com",
+      databaseURL: "https://black-dragon-aed7f-default-rtdb.firebaseio.com",
+      projectId: "black-dragon-aed7f",
+      storageBucket: "black-dragon-aed7f.firebasestorage.app",
+      messagingSenderId: "584972536247",
+      appId: "1:584972536247:web:ab9ccfffae4d7e53684032",
+      measurementId: "G-E51LZTVSY8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    let adminCreds = {
+      store: { user: "storeadmin", pass: "1234" },
+      secret: { user: "secretadmin", pass: "5678" }
+    };
+
+    let sessionRole = null;
+    let currentUser = null;
+    let currentCodeName = null;
+
+    let selectedStorePhotoData = "";
+    let selectedSecondPhotoData = "";
+    let selectedStoreQrData = "";
+    let selectedSecretQrData = "";
+
+    let latestQrConfig = { store: {}, secret: {} };
+    let latestMembers = {};
+    let latestMemberNotes = {};
+    let latestOrders = {};
+    let latestPrivateChats = {};
+    let latestStoreItems = null;
+    let latestSecondItems = null;
+    const revealedMemberKeys = new Set();
+
+    const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+    function getExpiryInfo(memberObj) {
+      const days = Number(memberObj.days || 0);
+      const createdAt = Number(memberObj.createdAt || Date.now());
+      const expiresAt = createdAt + days * MS_PER_DAY;
+      const remainingDays = Math.ceil((expiresAt - Date.now()) / MS_PER_DAY);
+      return {
+        days,
+        expiresAt,
+        remainingDays,
+        isExpired: Date.now() > expiresAt
+      };
+    }
+    
